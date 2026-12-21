@@ -93,9 +93,11 @@ jobs:
             set -e
             echo "sdk.dir=${ANDROID_HOME}" > local.properties
             echo "ndk.dir=${ANDROID_HOME}/ndk/25.0.8775105" >> local.properties
-            export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
+            export LOCAL_PROPERTIES=""
             ./run init action gradle
-            KEYSTORE_PASS="${{ secrets.KEYSTORE_PASS }}" ALIAS_NAME="${{ secrets.ALIAS_NAME }}" ALIAS_PASS="${{ secrets.ALIAS_PASS}}" ./gradlew app:assembleOssRelease --stacktrace
+            BUILD_SIGNING_PASS="$(openssl rand -hex 24)"
+            keytool -genkeypair -noprompt -keystore release.keystore -storepass "$BUILD_SIGNING_PASS" -keypass "$BUILD_SIGNING_PASS" -alias arena-ci -dname "CN=NekoBox CI Build" -keyalg RSA -keysize 2048 -validity 3650
+            KEYSTORE_PASS="$BUILD_SIGNING_PASS" ALIAS_NAME="arena-ci" ALIAS_PASS="$BUILD_SIGNING_PASS" ./gradlew app:assembleOssRelease --stacktrace
             APK=$(find app/build/outputs/apk -name '*arm64-v8a*.apk')
             APK=$(dirname "$APK")
             echo "APK=$APK" >> $GITHUB_ENV
