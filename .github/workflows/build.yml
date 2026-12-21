@@ -96,6 +96,7 @@ jobs:
             export LOCAL_PROPERTIES=""
             ./run init action gradle
             BUILD_SIGNING_PASS="$(openssl rand -hex 24)"
+            rm -f release.keystore
             keytool -genkeypair -noprompt -keystore release.keystore -storepass "$BUILD_SIGNING_PASS" -keypass "$BUILD_SIGNING_PASS" -alias arena-ci -dname "CN=NekoBox CI Build" -keyalg RSA -keysize 2048 -validity 3650
             KEYSTORE_PASS="$BUILD_SIGNING_PASS" ALIAS_NAME="arena-ci" ALIAS_PASS="$BUILD_SIGNING_PASS" ./gradlew app:assembleOssRelease --stacktrace
             APK=$(find app/build/outputs/apk -name '*arm64-v8a*.apk')
