@@ -347,6 +347,10 @@
     <string name="standard">Standard</string>
     <string name="v2rayn" translatable="false">V2RayN</string>
     <string name="available" translatable="false">%dms</string>
+    <string name="best_latency">Best</string>
+    <string name="exit_ip_city">Exit IP %1$s · %2$s</string>
+    <string name="unknown">Unknown</string>
+    <string name="test_failed">Failed</string>
     <string name="unavailable">Unavailable</string>
     <string name="always_show_address">Always Show Address</string>
     <string name="always_show_address_sum">Always display the server address on the configuration

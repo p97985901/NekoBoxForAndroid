@@ -16,7 +16,9 @@ import kotlin.coroutines.suspendCoroutine
 class TestInstance(profile: ProxyEntity, val link: String, private val timeout: Int) :
     BoxInstance(profile) {
 
-    suspend fun doTest(): Int {
+    data class Result(val latencyMs: Int, val exitLookupJson: String?)
+
+    suspend fun doTest(): Result {
         return suspendCoroutine { c ->
             processes = GuardedProcessPool {
                 Logs.w(it)
@@ -31,7 +33,21 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
                             // wait for plugin start
                             delay(500)
                         }
-                        c.tryResume(Libcore.urlTest(box, link, timeout))
+                        // Three independent complete HTTP request/response round trips through
+                        // this profile's sing-box instance. Only successful real measurements
+                        // enter the median; no cached or synthetic values are used.
+                        val samples = IntArray(3)
+                        for (index in samples.indices) {
+                            samples[index] = Libcore.urlTest(box, link, timeout)
+                            if (samples[index] <= 0) throw IllegalStateException("invalid HTTP RTT")
+                        }
+                        samples.sort()
+                        val geo = try {
+                            Libcore.proxyHttpGet(box, "https://ipwho.is/", timeout)
+                        } catch (_: Exception) {
+                            null
+                        }
+                        c.tryResume(Result(samples[1], geo))
                     } catch (e: Exception) {
                         c.tryResumeWithException(e)
                     }

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"time"
 	"libcore/device"
 	"log"
 	"runtime"
@@ -216,22 +218,55 @@ func (b *BoxInstance) SelectOutbound(tag string) bool {
 func UrlTest(i *BoxInstance, link string, timeout int32) (latency int32, err error) {
 	defer device.DeferPanicToError("box.UrlTest", func(err_ error) { err = err_ })
 	var connectionTracker adapter.ConnectionTracker
-	// test i
+	var instance *BoxInstance
 	if i != nil {
-		if i.v2api != nil {
-			connectionTracker = i.v2api.StatsService()
-		}
-		return speedtest.UrlTest(boxapi.CreateProxyHttpClient(i.Box, connectionTracker), link, timeout, speedtest.UrlTestStandard_RTT)
+		instance = i
+	} else {
+		instance = mainInstance
 	}
-	// test direct
-	if mainInstance == nil {
-		return speedtest.UrlTest(boxapi.CreateProxyHttpClient(nil, nil), link, timeout, speedtest.UrlTestStandard_RTT)
+	if instance != nil && instance.v2api != nil {
+		connectionTracker = instance.v2api.StatsService()
 	}
-	// test mainInstance
-	if mainInstance.v2api != nil {
-		connectionTracker = mainInstance.v2api.StatsService()
+	var boxInstance *box.Box
+	if instance != nil {
+		boxInstance = instance.Box
 	}
-	return speedtest.UrlTest(boxapi.CreateProxyHttpClient(mainInstance.Box, connectionTracker), link, timeout, speedtest.UrlTestStandard_RTT)
+	client := boxapi.CreateProxyHttpClient(boxInstance, connectionTracker)
+	client.Timeout = time.Duration(timeout) * time.Millisecond
+	return speedtest.UrlTest(client, link, timeout, speedtest.UrlTestStandard_RTT)
+}
+
+// ProxyHttpGet performs a real HTTP request through the supplied sing-box
+// instance. It is used for exit-IP identification; it never falls back to the
+// device's direct network when an instance is supplied.
+func ProxyHttpGet(i *BoxInstance, link string, timeout int32) (body string, err error) {
+	defer device.DeferPanicToError("box.ProxyHttpGet", func(err_ error) { err = err_ })
+	if i == nil || i.Box == nil {
+		return "", errors.New("proxy instance is not available")
+	}
+	var tracker adapter.ConnectionTracker
+	if i.v2api != nil {
+		tracker = i.v2api.StatsService()
+	}
+	client := boxapi.CreateProxyHttpClient(i.Box, tracker)
+	client.Timeout = time.Duration(timeout) * time.Millisecond
+	request, err := http.NewRequest(http.MethodGet, link, nil)
+	if err != nil {
+		return "", err
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return "", err
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return "", fmt.Errorf("HTTP status %d", response.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, 16384))
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
 }
 
 var protectCloser io.Closer

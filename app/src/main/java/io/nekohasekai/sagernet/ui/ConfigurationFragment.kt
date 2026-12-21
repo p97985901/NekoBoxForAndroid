@@ -52,6 +52,7 @@ import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.aidl.TrafficData
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.proto.UrlTest
+import io.nekohasekai.sagernet.bg.proto.ExitLocationStore
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupManager
 import io.nekohasekai.sagernet.database.ProfileManager
@@ -953,7 +954,21 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
 
                     1 -> {
-                        profileStatusText = getString(R.string.available, profile.ping)
+                        val location = ExitLocationStore.get(profile.id)
+                        profileStatusText = buildString {
+                            val realLatency = ExitLocationStore.measuredLatency(profile.id)
+                            if (realLatency != null) {
+                                append("$realLatency ms")
+                                if (location != null) append(" ${location.flag} ${location.country}")
+                                if (ExitLocationStore.isBest(profile.id)) append(" · ${getString(R.string.best_latency)}")
+                                append("\n")
+                                append(getString(R.string.exit_ip_city,
+                                    location?.ip ?: getString(R.string.unknown),
+                                    location?.city?.takeIf { it.isNotBlank() } ?: getString(R.string.unknown)))
+                            } else {
+                                ExitLocationStore.tcpPing(profile.id)?.let { append("TCP $it ms") }
+                            }
+                        }
                         profileStatusColor = context.getColour(R.color.material_green_500)
                     }
 
@@ -965,7 +980,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                     3 -> {
                         val err = profile.error ?: ""
                         val msg = Protocols.genFriendlyMsg(err)
-                        profileStatusText = if (msg != err) msg else getString(R.string.unavailable)
+                        profileStatusText = if (err == getString(R.string.connection_test_timeout_error)) {
+                            err
+                        } else if (msg != err) msg else getString(R.string.unavailable)
                         profileStatusColor = context.getColour(R.color.material_red_500)
                     }
                 }
@@ -1061,6 +1078,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                     if (!isActive) break
                                     profile.status = 1
                                     profile.ping = (SystemClock.elapsedRealtime() - start).toInt()
+                                    ExitLocationStore.recordTcpPing(profile.id, profile.ping)
                                     test.update(profile)
                                 } finally {
                                     socket.closeQuietly()
@@ -1139,6 +1157,7 @@ class ConfigurationFragment @JvmOverloads constructor(
     @OptIn(DelicateCoroutinesApi::class)
     fun urlTest() {
         if (DataStore.runningTest) return else DataStore.runningTest = true
+        ExitLocationStore.clearBest()
         val test = TestDialog()
         val dialog = test.builder.show()
         val testJobs = mutableListOf<Job>()
@@ -1154,17 +1173,27 @@ class ConfigurationFragment @JvmOverloads constructor(
                     while (isActive) {
                         val profile = profiles.poll() ?: break
                         profile.status = 0
+                        profile.ping = 0
+                        profile.error = null
+                        ExitLocationStore.beginTest(profile.id)
 
                         try {
                             val result = urlTest.doTest(profile)
                             profile.status = 1
-                            profile.ping = result
+                            profile.ping = result.latencyMs
+                            ExitLocationStore.recordLatency(profile.id, result.latencyMs)
+                            result.exitLookupJson?.let { ExitLocationStore.parseAndStore(profile, it) }
                         } catch (e: PluginManager.PluginNotFoundException) {
                             profile.status = 2
-                            profile.error = e.readableMessage
+                            profile.error = getString(R.string.test_failed)
+                            Logs.w(e)
                         } catch (e: Exception) {
-                            profile.status = 3
-                            profile.error = e.readableMessage
+                            val timedOut = e.readableMessage.contains("timeout", true) ||
+                                    e.readableMessage.contains("timed out", true) ||
+                                    e.readableMessage.contains("deadline exceeded", true)
+                            profile.status = if (timedOut) 3 else 2
+                            profile.error = getString(if (timedOut) R.string.connection_test_timeout_error else R.string.test_failed)
+                            if (!timedOut) Logs.w(e)
                         }
 
                         test.update(profile)
@@ -1173,6 +1202,10 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             testJobs.joinAll()
+            val fastest = test.results
+                .filter { it.status == 1 && it.ping > 0 }
+                .minByOrNull { it.ping }
+            ExitLocationStore.markBest(fastest?.id)
 
             runOnMainDispatcher {
                 test.cancel()
@@ -1694,6 +1727,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             var configurationIdList: MutableList<Long> = mutableListOf()
+            private var filterQuery: String = ""
             val configurationList = HashMap<Long, ProxyEntity>()
             private val pendingTrafficUpdates = HashSet<Long>()
             private val profileStatePayload = Any()
@@ -1883,18 +1917,21 @@ class ConfigurationFragment @JvmOverloads constructor(
             private val updated = HashSet<ProxyEntity>()
 
             fun filter(name: String) {
-                if (name.isEmpty()) {
+                filterQuery = name.trim()
+                if (filterQuery.isBlank()) {
                     reloadProfiles()
                     return
                 }
-                configurationIdList.clear()
-                val lower = name.lowercase()
-                configurationIdList.addAll(configurationList.filter {
-                    it.value.displayName().lowercase().contains(lower) ||
-                            it.value.displayType().lowercase().contains(lower) ||
-                            it.value.displayAddress().lowercase().contains(lower)
-                }.keys)
+                applyFilterToCurrentList()
                 notifyDataSetChanged()
+            }
+
+            private fun applyFilterToCurrentList() {
+                val lower = filterQuery.lowercase(java.util.Locale.ROOT)
+                configurationIdList.clear()
+                configurationIdList.addAll(configurationList.filter { (_, profile) ->
+                    ExitLocationStore.searchTerms(profile).any { it.contains(lower) }
+                }.keys)
             }
 
             fun move(from: Int, to: Int) {
@@ -2115,8 +2152,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
 
                     GroupOrder.BY_DELAY -> {
-                        newProfiles =
-                            newProfiles.sortedBy { if (it.status == 1) it.ping else 114514 }
+                        newProfiles = newProfiles.sortedBy {
+                            ExitLocationStore.measuredLatency(it.id) ?: Int.MAX_VALUE
+                        }
                     }
                 }
 
@@ -2135,6 +2173,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     configurationList.putAll(newProfileMap)
                     configurationIdList.clear()
                     configurationIdList.addAll(newProfileIds)
+                    if (filterQuery.isNotBlank()) applyFilterToCurrentList()
                     notifyDataSetChanged()
 
                     if (selectedProfileIndex != -1) {
@@ -2386,9 +2425,16 @@ class ConfigurationFragment @JvmOverloads constructor(
                     address = address.substring(0, 27) + "..."
                 }
 
-                profileAddress.text = address
+                val exitLocation = ExitLocationStore.get(proxyEntity.id)
+                val shownAddress = if (ExitLocationStore.measuredLatency(proxyEntity.id) != null) {
+                    val exitIp = exitLocation?.ip ?: getString(R.string.unknown)
+                    val city = exitLocation?.city?.takeIf { it.isNotBlank() } ?: getString(R.string.unknown)
+                    (address.takeIf { it.isNotBlank() }?.plus("\n") ?: "") +
+                            getString(R.string.exit_ip_city, exitIp, city)
+                } else address
+                profileAddress.text = shownAddress
                 val trafficRowEmpty =
-                    (!showTraffic || proxyEntity.status <= 0) && address.isBlank()
+                    (!showTraffic || proxyEntity.status <= 0) && shownAddress.isBlank()
                 (trafficText.parent as View).visibility = when {
                     !trafficRowEmpty -> View.VISIBLE
                     adapter?.neighbourHasMiddleRow(bindingAdapterPosition) == true -> View.INVISIBLE
@@ -2405,7 +2451,17 @@ class ConfigurationFragment @JvmOverloads constructor(
                         profileStatus.text = ""
                     }
                 } else if (proxyEntity.status == 1) {
-                    profileStatus.text = getString(R.string.available, proxyEntity.ping)
+                    val location = ExitLocationStore.get(proxyEntity.id)
+                    profileStatus.text = buildString {
+                        val realLatency = ExitLocationStore.measuredLatency(proxyEntity.id)
+                        if (realLatency != null) {
+                            append("$realLatency ms")
+                            if (location != null) append(" ${location.flag} ${location.country}")
+                            if (ExitLocationStore.isBest(proxyEntity.id)) append(" · ${getString(R.string.best_latency)}")
+                        } else {
+                            ExitLocationStore.tcpPing(proxyEntity.id)?.let { append("TCP $it ms") }
+                        }
+                    }
                     profileStatus.setTextColor(requireContext().getColour(R.color.material_green_500))
                 } else {
                     profileStatus.setTextColor(requireContext().getColour(R.color.material_red_500))
@@ -2417,7 +2473,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                 if (proxyEntity.status == 3) {
                     val err = proxyEntity.error ?: "<?>"
                     val msg = Protocols.genFriendlyMsg(err)
-                    profileStatus.text = if (msg != err) msg else getString(R.string.unavailable)
+                    profileStatus.text = if (err == getString(R.string.connection_test_timeout_error)) {
+                        err
+                    } else if (msg != err) msg else getString(R.string.unavailable)
                 }
 
                 val selectOrChain = select || proxyEntity.type == ProxyEntity.TYPE_CHAIN

@@ -8,7 +8,7 @@ class UrlTest {
     val link = DataStore.connectionTestURL
     private val timeout = DataStore.connectionTestTimeout
 
-    suspend fun doTest(profile: ProxyEntity): Int {
+    suspend fun doTest(profile: ProxyEntity): TestInstance.Result {
         return TestInstance(profile, link, timeout).doTest()
     }
 
