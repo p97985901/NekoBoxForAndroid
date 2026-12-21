@@ -104,12 +104,10 @@ jobs:
           cat gradle-build.log
           if [ "$build_status" -ne 0 ]; then
             diagnostic_lines=$(tail -n 80 gradle-build.log)
-            while IFS= read -r line; do
-              safe=${line//'%'/'%25'}
-              safe=${safe//$'\r'/'%0D'}
-              safe=${safe//$'\n'/'%0A'}
-              echo "::error::$safe"
-            done <<< "$diagnostic_lines"
+            safe=${diagnostic_lines//'%'/'%25'}
+            safe=${safe//$'\r'/'%0D'}
+            safe=${safe//$'\n'/'%0A'}
+            echo "::error::$safe"
             exit "$build_status"
           fi
       - name: Upload Artifacts
