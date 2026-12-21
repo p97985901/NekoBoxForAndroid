@@ -83,14 +83,29 @@ jobs:
         env:
           BUILD_PLUGIN: none
         run: |
-          echo "sdk.dir=${ANDROID_HOME}" > local.properties
-          echo "ndk.dir=${ANDROID_HOME}/ndk/25.0.8775105" >> local.properties
-          export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
-          ./run init action gradle
-          KEYSTORE_PASS="${{ secrets.KEYSTORE_PASS }}" ALIAS_NAME="${{ secrets.ALIAS_NAME }}" ALIAS_PASS="${{ secrets.ALIAS_PASS}}" ./gradlew app:assembleOssRelease
-          APK=$(find app/build/outputs/apk -name '*arm64-v8a*.apk')
-          APK=$(dirname $APK)
-          echo "APK=$APK" >> $GITHUB_ENV
+          set +e
+          {
+            set -e
+            echo "sdk.dir=${ANDROID_HOME}" > local.properties
+            echo "ndk.dir=${ANDROID_HOME}/ndk/25.0.8775105" >> local.properties
+            export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
+            ./run init action gradle
+            KEYSTORE_PASS="${{ secrets.KEYSTORE_PASS }}" ALIAS_NAME="${{ secrets.ALIAS_NAME }}" ALIAS_PASS="${{ secrets.ALIAS_PASS}}" ./gradlew app:assembleOssRelease --stacktrace
+            APK=$(find app/build/outputs/apk -name '*arm64-v8a*.apk')
+            APK=$(dirname "$APK")
+            echo "APK=$APK" >> $GITHUB_ENV
+          } > gradle-build.log 2>&1
+          build_status=$?
+          cat gradle-build.log
+          if [ "$build_status" -ne 0 ]; then
+            while IFS= read -r line; do
+              safe=${line//'%'/'%25'}
+              safe=${safe//$'\r'/'%0D'}
+              safe=${safe//$'\n'/'%0A'}
+              echo "::error::$safe"
+            done < <(tail -n 20 gradle-build.log)
+            exit "$build_status"
+          fi
       - name: Upload Artifacts
         uses: actions/upload-artifact@v7
         with:
