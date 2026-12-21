@@ -100,8 +100,7 @@ jobs:
           if [ "$build_status" -ne 0 ]; then
             diagnostic_lines=$(grep -E '(^e:|^w:|Execution failed for task|Could not|^FAILURE:|^> |error:|^Error|^Exception|Unresolved reference|NoSuchMethod|incompatible types|cannot find symbol)' gradle-build.log | tail -n 20)
             went_wrong=$(awk '/\* What went wrong:/ { capture=1; count=0 } capture { print; count++; if (count >= 25) exit }' gradle-build.log)
-            diagnostic_lines="$diagnostic_lines
-$went_wrong"
+            diagnostic_lines=$(printf '%s\n%s' "$diagnostic_lines" "$went_wrong")
             if [ -z "$diagnostic_lines" ]; then diagnostic_lines=$(tail -n 40 gradle-build.log); fi
             while IFS= read -r line; do
               safe=${line//'%'/'%25'}
