@@ -33,7 +33,17 @@ jobs:
           go-version: ^1.25
       - name: Native Build
         if: steps.cache.outputs.cache-hit != 'true'
-        run: ./run lib core
+        run: |
+          if ! ./run lib core > native-build.log 2>&1; then
+            cat native-build.log
+            while IFS= read -r line; do
+              safe=${line//'%'/'%25'}
+              safe=${safe//$'\r'/'%0D'}
+              safe=${safe//$'\n'/'%0A'}
+              echo "::error::$safe"
+            done < <(tail -n 20 native-build.log)
+            exit 1
+          fi
   build:
     name: Build OSS APK
     runs-on: ubuntu-latest
