@@ -256,7 +256,7 @@ class TestResultPersistenceTest {
 
         // group deletion removes records of all profiles in the group
         val groupIdProfileId = 71L
-        database!!.proxyDao.addProxy(
+        database!!.proxyDao().addProxy(
             ProxyEntity(groupId = 1L).apply {
                 id = groupIdProfileId
                 putBean(SOCKSBean().apply {
