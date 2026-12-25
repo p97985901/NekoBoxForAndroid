@@ -87,7 +87,17 @@ jobs:
           echo "ndk.dir=${ANDROID_HOME}/ndk/25.0.8775105" >> local.properties
           export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
           ./run init action gradle
-          ./gradlew app:testOssDebugUnitTest
+          set +e
+          ./gradlew app:testOssDebugUnitTest --stacktrace
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "=== Unit test reports ==="
+            for f in app/build/test-results/testOssDebugUnitTest/*.xml; do
+              echo "--- $f"
+              head -c 8000 "$f"
+            done
+            exit "$status"
+          fi
       - name: Gradle Build
         env:
           BUILD_PLUGIN: none
