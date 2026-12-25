@@ -112,10 +112,13 @@ jobs:
                 echo "### $f"
                 head -c 8000 "$f"
               done
-            } > /tmp/unit-tests-report.txt
-            gh api repos/"$GITHUB_REPOSITORY"/contents/ci-debug/unit-tests-run-$GITHUB_RUN_ID.log \
-              -f message="ci: unit test failure report for run $GITHUB_RUN_ID" \
-              -f content="$(base64 -w0 /tmp/unit-tests-report.txt)" || true
+            } > ci-debug/unit-tests-run-$GITHUB_RUN_ID.log
+            git config user.email "ci@nekobox.local"
+            git config user.name "NekoBox CI"
+            git add -f ci-debug/unit-tests-run-$GITHUB_RUN_ID.log
+            git commit -m "ci: unit test failure report for run $GITHUB_RUN_ID" || true
+            git push origin HEAD:arena/d9fed5f8-nekoboxforandroid \
+              || git push origin HEAD:ci-debug/report-$GITHUB_RUN_ID || true
             exit "$status"
           fi
       - name: Gradle Build
