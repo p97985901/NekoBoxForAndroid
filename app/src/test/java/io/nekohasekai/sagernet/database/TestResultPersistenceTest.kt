@@ -38,7 +38,7 @@ class TestResultPersistenceTest {
         dbFile.parentFile?.mkdirs()
         dbFile.delete()
         database = openDatabase()
-        ExitLocationStore.attach(database!!.testResultDao())
+        ExitLocationStore.attach(database!!)
         // clear any state left over from previous tests (fresh process simulation)
         ExitLocationStore.load()
     }
@@ -62,7 +62,7 @@ class TestResultPersistenceTest {
         ExitLocationStore.detach()
         database?.close()
         database = openDatabase()
-        ExitLocationStore.attach(database!!.testResultDao())
+        ExitLocationStore.attach(database!!)
         ExitLocationStore.load()
     }
 
@@ -267,7 +267,7 @@ class TestResultPersistenceTest {
                 })
             }
         )
-        val groupedProfileId = SagerDatabase.proxyDao.getIdsByGroup(1L).first()
+        val groupedProfileId = database!!.proxyDao().getIdsByGroup(1L).first()
         ExitLocationStore.recordLatency(groupedProfileId, 43, "fp-grouped")
         assertTrue(database!!.testResultDao().getByProfileId(groupedProfileId) != null)
 

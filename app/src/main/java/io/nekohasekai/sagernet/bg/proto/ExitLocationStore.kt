@@ -44,10 +44,10 @@ object ExitLocationStore {
     @Volatile private var bestProfileId: Long? = null
 
     @Volatile
-    private var attachedDao: TestResultDao? = null
+    private var attachedDatabase: SagerDatabase? = null
 
     private fun dao(): TestResultDao? {
-        attachedDao?.let { return it }
+        attachedDatabase?.let { return it.testResultDao() }
         return try {
             SagerDatabase.testResultDao
         } catch (_: Exception) {
@@ -55,14 +55,23 @@ object ExitLocationStore {
         }
     }
 
-    /** Attach an explicit DAO (used by unit tests; normally the Room database is used). */
-    fun attach(testResultDao: TestResultDao) {
-        attachedDao = testResultDao
+    private fun proxyDao(): ProxyEntity.Dao? {
+        attachedDatabase?.let { return it.proxyDao() }
+        return try {
+            SagerDatabase.proxyDao
+        } catch (_: Exception) {
+            null
+        }
     }
 
-    /** Detach an explicitly attached DAO. */
+    /** Attach an explicit database (used by unit tests; normally the Room database is used). */
+    fun attach(database: SagerDatabase) {
+        attachedDatabase = database
+    }
+
+    /** Detach an explicitly attached database. */
     fun detach() {
-        attachedDao = null
+        attachedDatabase = null
     }
 
     // ---- in-memory read API ----
@@ -233,8 +242,9 @@ object ExitLocationStore {
     }
 
     fun deleteForGroup(groupId: Long) {
+        val proxyDao = proxyDao() ?: return
         val profileIds = try {
-            SagerDatabase.proxyDao.getIdsByGroup(groupId).toLongArray()
+            proxyDao.getIdsByGroup(groupId).toLongArray()
         } catch (_: Exception) {
             return
         }
