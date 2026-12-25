@@ -257,10 +257,8 @@ class TestResultPersistenceTest {
         assertNull(database!!.testResultDao().getByProfileId(profileId))
 
         // group deletion removes records of all profiles in the group
-        val groupIdProfileId = 71L
         database!!.proxyDao().addProxy(
             ProxyEntity(groupId = 1L).apply {
-                id = groupIdProfileId
                 putBean(SOCKSBean().apply {
                     name = "Grouped Profile"
                     serverAddress = "198.51.100.71"
@@ -269,11 +267,12 @@ class TestResultPersistenceTest {
                 })
             }
         )
-        ExitLocationStore.recordLatency(groupIdProfileId, 43, "fp-71")
-        assertTrue(database!!.testResultDao().getByProfileId(groupIdProfileId) != null)
+        val groupedProfileId = SagerDatabase.proxyDao.getIdsByGroup(1L).first()
+        ExitLocationStore.recordLatency(groupedProfileId, 43, "fp-grouped")
+        assertTrue(database!!.testResultDao().getByProfileId(groupedProfileId) != null)
 
         ExitLocationStore.deleteForGroup(1L)
-        assertNull(database!!.testResultDao().getByProfileId(groupIdProfileId))
+        assertNull(database!!.testResultDao().getByProfileId(groupedProfileId))
     }
 
 }
