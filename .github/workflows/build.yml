@@ -93,14 +93,22 @@ jobs:
           export LOCAL_PROPERTIES=""
           ./run init action gradle
           set +e
-          ./gradlew app:testOssDebugUnitTest --stacktrace
-          status=$?
+          ./gradlew app:testOssDebugUnitTest --stacktrace --console=plain 2>&1 | tee /tmp/unit-tests.log
+          status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
-            echo "=== Unit test reports ==="
-            for f in app/build/test-results/testOssDebugUnitTest/*.xml; do
-              echo "--- $f"
-              head -c 8000 "$f"
-            done
+            {
+              echo "### Unit tests failed in run $GITHUB_RUN_ID ($GITHUB_SHA)"
+              echo
+              echo "## Gradle output (tail)"
+              tail -n 150 /tmp/unit-tests.log
+              echo
+              echo "## Test reports"
+              for f in app/build/test-results/testOssDebugUnitTest/*.xml; do
+                echo "### $f"
+                head -c 8000 "$f"
+              done
+            } > /tmp/unit-tests-report.txt
+            gh issue create --title "Unit tests failed (run $GITHUB_RUN_ID)" --body "$(cat /tmp/unit-tests-report.txt)" || true
             exit "$status"
           fi
       - name: Gradle Build
