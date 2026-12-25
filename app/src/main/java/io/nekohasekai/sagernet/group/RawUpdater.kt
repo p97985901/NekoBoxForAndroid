@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.group
 import android.annotation.SuppressLint
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SubscriptionFilterMode
+import io.nekohasekai.sagernet.bg.proto.ExitLocationStore
 import io.nekohasekai.sagernet.database.*
 import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.fmt.http.HttpBean
@@ -231,6 +232,10 @@ object RawUpdater : GroupUpdater() {
         SagerDatabase.proxyDao.updateProxy(toUpdate).also {
             Logs.d("Updated profiles: $it")
         }
+
+        // Subscription content changed for these profiles: invalidate their
+        // persisted test results so stale latency/exit info is not shown.
+        toUpdate.forEach { ExitLocationStore.invalidateIfIdentityChanged(it) }
 
         SagerDatabase.proxyDao.deleteProxy(toDelete).also {
             Logs.d("Deleted profiles: $it")

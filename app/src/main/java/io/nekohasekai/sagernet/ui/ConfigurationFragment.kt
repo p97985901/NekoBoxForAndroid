@@ -759,6 +759,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     if (toClear.isNotEmpty()) {
                         ProfileManager.updateProfile(toClear)
                     }
+                    ExitLocationStore.deleteForGroup(DataStore.currentGroupId())
                     onMainDispatcher {
                         getCurrentGroupFragment()?.adapter?.clearTestResults()
                     }
@@ -1056,6 +1057,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                         if (!address.isIpAddress()) {
                             profile.status = 2
                             profile.error = app.getString(R.string.connection_test_domain_not_found)
+                            ExitLocationStore.recordStatus(profile.id, ExitLocationStore.STATUS_FAILED)
                             test.update(profile)
                             continue
                         }
@@ -1078,7 +1080,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                                     if (!isActive) break
                                     profile.status = 1
                                     profile.ping = (SystemClock.elapsedRealtime() - start).toInt()
-                                    ExitLocationStore.recordTcpPing(profile.id, profile.ping)
+                                    ExitLocationStore.recordTcpPing(
+                                        profile.id,
+                                        profile.ping,
+                                        ExitLocationStore.identityFingerprint(profile)
+                                    )
                                     test.update(profile)
                                 } finally {
                                     socket.closeQuietly()
@@ -1115,6 +1121,10 @@ class ConfigurationFragment @JvmOverloads constructor(
                                     }
                                 }
                             }
+                            ExitLocationStore.recordStatus(
+                                profile.id,
+                                if (profile.status == 3) ExitLocationStore.STATUS_TIMEOUT else ExitLocationStore.STATUS_FAILED
+                            )
                             test.update(profile)
                         }
                     }
@@ -1181,11 +1191,16 @@ class ConfigurationFragment @JvmOverloads constructor(
                             val result = urlTest.doTest(profile)
                             profile.status = 1
                             profile.ping = result.latencyMs
-                            ExitLocationStore.recordLatency(profile.id, result.latencyMs)
+                            ExitLocationStore.recordLatency(
+                                profile.id,
+                                result.latencyMs,
+                                ExitLocationStore.identityFingerprint(profile)
+                            )
                             result.exitLookupJson?.let { ExitLocationStore.parseAndStore(profile, it) }
                         } catch (e: PluginManager.PluginNotFoundException) {
                             profile.status = 2
                             profile.error = getString(R.string.test_failed)
+                            ExitLocationStore.recordStatus(profile.id, ExitLocationStore.STATUS_FAILED)
                             Logs.w(e)
                         } catch (e: Exception) {
                             val timedOut = e.readableMessage.contains("timeout", true) ||
@@ -1193,6 +1208,10 @@ class ConfigurationFragment @JvmOverloads constructor(
                                     e.readableMessage.contains("deadline exceeded", true)
                             profile.status = if (timedOut) 3 else 2
                             profile.error = getString(if (timedOut) R.string.connection_test_timeout_error else R.string.test_failed)
+                            ExitLocationStore.recordStatus(
+                                profile.id,
+                                if (timedOut) ExitLocationStore.STATUS_TIMEOUT else ExitLocationStore.STATUS_FAILED
+                            )
                             if (!timedOut) Logs.w(e)
                         }
 

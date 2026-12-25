@@ -84,6 +84,15 @@ jobs:
         with:
           path: ~/.gradle
           key: gradle-oss-${{ hashFiles('**/*.gradle.kts') }}
+      - name: Unit Tests
+        env:
+          BUILD_PLUGIN: none
+        run: |
+          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+          echo "ndk.dir=${ANDROID_HOME}/ndk/25.0.8775105" >> local.properties
+          export LOCAL_PROPERTIES=""
+          ./run init action gradle
+          ./gradlew app:testOssDebugUnitTest
       - name: Gradle Build
         env:
           BUILD_PLUGIN: none
