@@ -40,7 +40,7 @@ object ExitLocationStore {
     private val locations = ConcurrentHashMap<Long, Location>()
     private val measuredLatencies = ConcurrentHashMap<Long, Int>()
     private val tcpPingResults = ConcurrentHashMap<Long, Int>()
-    private val testStatus = ConcurrentHashMap<Long, String>()
+    private val statuses = ConcurrentHashMap<Long, String>()
     @Volatile private var bestProfileId: Long? = null
 
     @Volatile
@@ -70,7 +70,7 @@ object ExitLocationStore {
     fun get(profileId: Long): Location? = locations[profileId]
     fun measuredLatency(profileId: Long): Int? = measuredLatencies[profileId]
     fun tcpPing(profileId: Long): Int? = tcpPingResults[profileId]
-    fun testStatus(profileId: Long): String? = testStatus[profileId]
+    fun testStatus(profileId: Long): String? = statuses[profileId]
     fun isBest(profileId: Long): Boolean = bestProfileId == profileId
 
     // ---- write-through API ----
@@ -157,7 +157,7 @@ object ExitLocationStore {
 
     /** Timeout / failure outcome: update only the status, keep latency and exit info intact. */
     fun recordStatus(profileId: Long, status: String) {
-        testStatus[profileId] = status
+        statuses[profileId] = status
         val db = dao() ?: return
         runCatching {
             val existing = db.getByProfileId(profileId)
@@ -193,7 +193,7 @@ object ExitLocationStore {
         locations.remove(profileId)
         measuredLatencies.remove(profileId)
         tcpPingResults.remove(profileId)
-        testStatus.remove(profileId)
+        statuses.remove(profileId)
     }
 
     // ---- lifecycle ----
@@ -204,13 +204,13 @@ object ExitLocationStore {
         locations.clear()
         measuredLatencies.clear()
         tcpPingResults.clear()
-        testStatus.clear()
+        statuses.clear()
         bestProfileId = null
         runCatching {
             for (record in db.getAll()) {
                 if (record.realLatencyMs > 0) measuredLatencies[record.profileId] = record.realLatencyMs
                 if (record.tcpPingMs > 0) tcpPingResults[record.profileId] = record.tcpPingMs
-                if (record.status.isNotBlank()) testStatus[record.profileId] = record.status
+                if (record.status.isNotBlank()) statuses[record.profileId] = record.status
                 if (record.exitIp.isNotBlank()) {
                     locations[record.profileId] = Location(
                         record.exitIp,
@@ -228,7 +228,7 @@ object ExitLocationStore {
         locations.remove(profileId)
         measuredLatencies.remove(profileId)
         tcpPingResults.remove(profileId)
-        testStatus.remove(profileId)
+        statuses.remove(profileId)
         runCatching { dao()?.deleteByProfileId(profileId) }
     }
 
@@ -243,7 +243,7 @@ object ExitLocationStore {
             locations.remove(profileId)
             measuredLatencies.remove(profileId)
             tcpPingResults.remove(profileId)
-            testStatus.remove(profileId)
+            statuses.remove(profileId)
         }
         runCatching { dao()?.deleteByProfileIds(profileIds) }
     }
@@ -258,7 +258,7 @@ object ExitLocationStore {
         locations.clear()
         measuredLatencies.clear()
         tcpPingResults.clear()
-        testStatus.clear()
+        statuses.clear()
         bestProfileId = null
         runCatching {
             val all = db.getAll()

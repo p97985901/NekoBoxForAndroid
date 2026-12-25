@@ -100,8 +100,14 @@ jobs:
             {
               echo "### Unit tests failed in run $GITHUB_RUN_ID ($GITHUB_SHA)"
               echo
+              echo "## Error lines (with context)"
+              grep -n -B3 -A10 -E "^(e|w): |error: |What went wrong" /tmp/unit-tests.log | head -c 20000
+              echo
+              echo "## Full log (head)"
+              head -c 30000 /tmp/unit-tests.log
+              echo
               echo "## Full log (tail)"
-              tail -n 200 /tmp/unit-tests.log
+              tail -n 100 /tmp/unit-tests.log
               echo
               echo "## Test reports"
               for f in app/build/test-results/testOssDebugUnitTest/*.xml; do
