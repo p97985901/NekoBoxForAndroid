@@ -71,6 +71,7 @@ class TestResultPersistenceTest {
             name = "Test Profile $profileId"
             serverAddress = "198.51.100.$profileId"
             serverPort = 1080
+            initializeDefaultValues()
         }
         return ProxyEntity(groupId = 1L).apply {
             id = profileId
@@ -208,6 +209,7 @@ class TestResultPersistenceTest {
             name = "Identity A"
             serverAddress = "198.51.100.30"
             serverPort = 1080
+            initializeDefaultValues()
         }
         val entityA = ProxyEntity(groupId = 1L).apply { id = profileA; putBean(beanA) }
         ExitLocationStore.recordLatency(profileA, 77, ExitLocationStore.identityFingerprint(entityA))
@@ -263,6 +265,7 @@ class TestResultPersistenceTest {
                     name = "Grouped Profile"
                     serverAddress = "198.51.100.71"
                     serverPort = 1080
+                    initializeDefaultValues()
                 })
             }
         )
