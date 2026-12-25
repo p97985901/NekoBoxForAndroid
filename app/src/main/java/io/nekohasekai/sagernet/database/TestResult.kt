@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.database
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Insert
+import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Update
 
