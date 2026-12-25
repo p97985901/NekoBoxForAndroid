@@ -22,7 +22,9 @@ import org.robolectric.annotation.Config
  * fresh database handle) and be restored by [ExitLocationStore.load].
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+// Use a plain Application: the manifest's SagerNet.onCreate boots native
+// Libcore, which is not available in a JVM unit test.
+@Config(sdk = [35], application = android.app.Application::class)
 class TestResultPersistenceTest {
 
     private lateinit var context: Context

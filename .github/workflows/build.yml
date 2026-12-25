@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - 'nb4a.properties'
+permissions:
+  contents: write
 jobs:
   libcore:
     name: Native Build (LibCore)
@@ -103,7 +105,7 @@ jobs:
               echo "### Unit tests failed in run $GITHUB_RUN_ID ($GITHUB_SHA)"
               echo
               echo "## Full log (tail)"
-              tail -n 150 /tmp/unit-tests.log
+              tail -n 200 /tmp/unit-tests.log
               echo
               echo "## Test reports"
               for f in app/build/test-results/testOssDebugUnitTest/*.xml; do
@@ -111,7 +113,9 @@ jobs:
                 head -c 8000 "$f"
               done
             } > /tmp/unit-tests-report.txt
-            gh issue create --title "Unit tests failed (run $GITHUB_RUN_ID)" --body "$(cat /tmp/unit-tests-report.txt)" || true
+            gh api repos/"$GITHUB_REPOSITORY"/contents/ci-debug/unit-tests-run-$GITHUB_RUN_ID.log \
+              -f message="ci: unit test failure report for run $GITHUB_RUN_ID" \
+              -f content="$(base64 -w0 /tmp/unit-tests-report.txt)" || true
             exit "$status"
           fi
       - name: Gradle Build

@@ -4,6 +4,7 @@
 .vscode
 .DS_Store
 build/
+ci-debug/
 /captures
 .externalNativeBuild
 .cxx
